@@ -1,3 +1,48 @@
-.idea/workspace.xml
-.idea/
+# Linked worktrees. The directory is worktrees/<issue-number>.
+#   wt switch --create issue/123-short-title --path worktrees/123
+/worktrees/
 
+# `rake deploy` writes finished PDFs here, then deletes the intermediates.
+/_build/
+
+# Products of latexmk, htlatex, and pandoc. A test build inside a worktree
+# should not show up as untracked files.
+*.4ct
+*.4tc
+*.acn
+*.acr
+*.alg
+*.aux
+*.bbl
+*.blg
+*.css
+*.dvi
+*.fdb_latexmk
+*.fls
+*.glg
+*.glo
+*.gls
+*.glsdefs
+*.html
+*.idv
+*.lg
+*.log
+*.nav
+*.out
+*.snm
+*.synctex.gz
+*.toc
+*.xref
+*.xwm
+*.pdf
+*.docx
+
+# Editors and OS junk.
+.idea/
+*.swp
+*~
+.DS_Store
+
+# Local Ruby installs, if a worktree needs bundled gems.
+.bundle/
+vendor/bundle/
