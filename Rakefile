@@ -9,18 +9,6 @@
 require 'open3'
 require 'rake'
 require 'rake/clean'
-require 'rbconfig'
-
-# ------------------------------------------------------------------------- }}}
-# {{{ Windows check.
-
-def windows?
-  host = RbConfig::CONFIG['host_os'].downcase
-  host.include?('mswin') ||
-  host.include?('mingw') ||
-  host.include?('cygwin') ||
-  host.include?('windows')
-end
 
 # ------------------------------------------------------------------------- }}}
 # {{{ Echo any exception.
@@ -126,25 +114,8 @@ desc 'Compile TeX to PDF.'
 task texx: SRC_FILES.ext('.pdf')
 
 rule '.pdf' => '.texx' do |t|
-  # Directory of the .texx file.
-  src_dir = File.dirname(t.source)
-
-  # "filename" from "filename.texx".
-  base    = File.basename(t.source, File.extname(t.source))
-
-  tex     = File.join(src_dir, "#{base}.texx")
-  pdf     = File.join(src_dir, "#{base}.pdf")
-
-  puts "Compiling #{t.name.ext('.pdf')}."
-  run_command %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{tex}")
-
-  if windows?
-    puts " ... Making glossary for #{t.name.ext('.pdf')}."
-    run_command %(makeglossaries -d "#{src_dir}" "#{base}")
-
-    puts " ... Adding glossary to #{t.name.ext('.pdf')}."
-    run_command %(latexmk -pdf -synctex=1 -file-line-error -cd "#{tex}")
-  end
+  puts "Compiling #{t.name}."
+  run_command %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{t.source}")
 end
 
 # ------------------------------------------------------------------------- }}}
