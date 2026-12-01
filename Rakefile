@@ -6,30 +6,8 @@
 # ------------------------------------------------------------------------- }}}
 # {{{ Required files.
 
-require 'open3'
 require 'rake'
 require 'rake/clean'
-
-# ------------------------------------------------------------------------- }}}
-# {{{ Echo any exception.
-
-def echo_exception(stderr, exception)
-  puts 'Exception'
-  puts "  Class: #{exception.class.name}"
-  puts "  Message: #{exception.class.message}"
-  puts "  Backtrace: #{exception.class.backtrace}"
-  puts 'Standard Error'
-  puts "  #{stderr}"
-end
-
-# ------------------------------------------------------------------------- }}}
-# {{{ Run a command and capture output.
-
-def run_command(command)
-  _stdout, stderr, _status = Open3.capture3 command
-rescue StandardError => e
-  echo_exception(stderr, e)
-end
 
 # ------------------------------------------------------------------------- }}}
 # {{{ Distribution directory.
@@ -115,7 +93,7 @@ task texx: SRC_FILES.ext('.pdf')
 
 rule '.pdf' => '.texx' do |t|
   puts "Compiling #{t.name}."
-  run_command %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{t.source}")
+  sh %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{t.source}")
 end
 
 # ------------------------------------------------------------------------- }}}
@@ -125,9 +103,9 @@ desc 'Compile TeX to DOCX.'
 task docx: SRC_FILES.ext('.docx')
 
 rule '.docx' => '.texx' do |t|
-  puts "Compiling #{t.name.ext('.docx')}."
-  run_command "htlatex #{t.source}"
-  run_command "pandoc #{t.name.ext('.html')} -o #{t.name.ext('.docx')}"
+  puts "Compiling #{t.name}."
+  sh %(htlatex "#{t.source}")
+  sh %(pandoc "#{t.source.ext('.html')}" -o "#{t.name}")
 end
 
 # ------------------------------------------------------------------------- }}}

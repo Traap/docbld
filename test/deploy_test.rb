@@ -53,6 +53,44 @@ class DeployTest < Minitest::Test
     assert_match(/Distribution to _build has completed\./, stdout)
   end
 
+  def test_deploy_fails_when_latexmk_fails
+    write_texx 'note.texx'
+    write_executable 'latexmk', <<~'SH'
+      #!/bin/sh
+      echo "latexmk failed" >&2
+      exit 1
+    SH
+
+    stdout, status = rake('deploy')
+
+    refute status.success?, stdout
+    assert_match(/latexmk failed/, stdout)
+    refute_match(/Distribution to _build has completed\./, stdout)
+    assert_empty Dir.glob(File.join(@dir, '_build', '**', '*.pdf'))
+  end
+
+  def test_docx_compiles_through_htlatex_and_pandoc
+    write_texx 'my docs/note.texx'
+    write_docx_stubs
+
+    stdout, status = rake('docx')
+
+    assert status.success?, stdout
+    assert File.exist?(File.join(@dir, 'my docs/note.docx'))
+    assert_match(/<p>x<\/p>/, File.read(File.join(@dir, 'my docs/note.html')))
+  end
+
+  def test_docx_fails_when_pandoc_fails
+    write_texx 'note.texx'
+    write_docx_stubs(pandoc_status: 1)
+
+    stdout, status = rake('docx')
+
+    refute status.success?, stdout
+    assert_match(/pandoc failed/, stdout)
+    refute File.exist?(File.join(@dir, 'note.docx'))
+  end
+
   def test_real_latexmk_compiles_a_document
     skip 'set DOCBLD_REAL_LATEX=1 to compile with the system latexmk' unless ENV['DOCBLD_REAL_LATEX'] == '1'
     skip 'latexmk is not installed' unless system_latexmk
@@ -88,6 +126,45 @@ class DeployTest < Minitest::Test
     path = File.join(@bin, name)
     File.write(path, body)
     FileUtils.chmod(0o755, path)
+  end
+
+  def write_docx_stubs(pandoc_status: 0)
+    write_executable 'htlatex', <<~'SH'
+      #!/bin/sh
+      src=
+      for arg in "$@"; do
+        case "$arg" in
+          *.texx) src=$arg ;;
+        esac
+      done
+      if [ -z "$src" ]; then
+        echo "htlatex stub: no .texx argument" >&2
+        exit 2
+      fi
+      printf '<p>x</p>\n' > "${src%.texx}.html"
+      exit 0
+    SH
+    write_executable 'pandoc', <<~SH
+      #!/bin/sh
+      out=
+      prev=
+      for arg in "$@"; do
+        if [ "$prev" = "-o" ]; then
+          out=$arg
+        fi
+        prev=$arg
+      done
+      if [ -z "$out" ]; then
+        echo "pandoc stub: no -o argument" >&2
+        exit 2
+      fi
+      if [ #{pandoc_status} -ne 0 ]; then
+        echo "pandoc failed" >&2
+        exit #{pandoc_status}
+      fi
+      printf 'docx\\n' > "$out"
+      exit 0
+    SH
   end
 
   def rake(*tasks)
