@@ -48,9 +48,36 @@ class DeployTest < Minitest::Test
     assert status.success?, stdout
     assert_equal ['-pdf -synctex=1 -verbose -file-line-error -cd my docs/note.texx'], latexmk_calls
     refute File.exist?(File.join(@dir, 'my docs/note.pdf'))
-    published = Dir.glob(File.join(@dir, '_build', '**', '*.pdf'))
-    assert_equal 1, published.size, published.inspect
+    assert File.exist?(File.join(@dir, '_build/my docs/note.pdf'))
+    refute File.exist?(File.join(@dir, '_build/note.pdf'))
     assert_match(/Distribution to _build has completed\./, stdout)
+  end
+
+  def test_deploy_keeps_pdfs_that_share_a_basename
+    write_texx 'a/note.texx'
+    write_texx 'b/note.texx'
+
+    stdout, status = rake('deploy')
+
+    assert status.success?, stdout
+    assert_equal 2, latexmk_calls.size
+    assert File.exist?(File.join(@dir, '_build/a/note.pdf'))
+    assert File.exist?(File.join(@dir, '_build/b/note.pdf'))
+    refute File.exist?(File.join(@dir, 'a/note.pdf'))
+    refute File.exist?(File.join(@dir, 'b/note.pdf'))
+  end
+
+  def test_deploy_fails_when_the_pdf_is_missing
+    write_texx 'note.texx'
+    write_executable 'latexmk', <<~'SH'
+      #!/bin/sh
+      exit 0
+    SH
+
+    stdout, status = rake('deploy')
+
+    refute status.success?, stdout
+    refute_match(/Distribution to _build has completed\./, stdout)
   end
 
   def test_deploy_fails_when_latexmk_fails
@@ -109,9 +136,9 @@ class DeployTest < Minitest::Test
     )
 
     assert status.success?, stdout
-    published = Dir.glob(File.join(@dir, '_build', '**', '*.pdf'))
-    assert_equal 1, published.size, published.inspect
-    refute_empty File.binread(published.first)
+    published = File.join(@dir, '_build/hello.pdf')
+    assert File.exist?(published), stdout
+    refute_empty File.binread(published)
   end
 
   private
