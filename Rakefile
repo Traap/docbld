@@ -6,6 +6,7 @@
 # ------------------------------------------------------------------------- }}}
 # {{{ Required files.
 
+require 'fileutils'
 require 'rake'
 require 'rake/clean'
 
@@ -36,7 +37,8 @@ end
 # ------------------------------------------------------------------------- }}}
 # {{{ Files to distribute.
 
-CLOBBER.include(SRC_FILES.ext('.pdf'))
+PDF_FILES = SRC_FILES.ext('.pdf')
+CLOBBER.include(PDF_FILES)
 
 # ------------------------------------------------------------------------- }}}
 # {{{ Task: default
@@ -70,10 +72,10 @@ desc "Copy files to #{DISTDIR}."
 task :copy_files do
   puts "\nCopying files to #{DISTDIR}."
   FileUtils.mkdir_p DISTDIR
-  CLOBBER.each do |f|
-    cp f, "#{DISTDIR}/#{File.basename(f)}", verbose: true
-  rescue StandardError
-    puts "ERROR: #{File.basename(f)} was not copied."
+  PDF_FILES.each do |source|
+    destination = File.join(DISTDIR, source)
+    FileUtils.mkdir_p File.dirname(destination)
+    cp source, destination, verbose: true
   end
 end
 
@@ -89,7 +91,7 @@ end
 # {{{ Task: texx
 
 desc 'Compile TeX to PDF.'
-task texx: SRC_FILES.ext('.pdf')
+task texx: PDF_FILES
 
 rule '.pdf' => '.texx' do |t|
   puts "Compiling #{t.name}."
