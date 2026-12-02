@@ -7,8 +7,33 @@
 # {{{ Required files.
 
 require 'fileutils'
+require 'open3'
 require 'rake'
 require 'rake/clean'
+
+# ------------------------------------------------------------------------- }}}
+# {{{ Command failures.
+#
+# A failing compile is reported and remembered. The file rules keep going
+# so every document is attempted. The owning task raises after that pass.
+
+COMMAND_FAILURES = []
+
+def run_command(command)
+  stdout, stderr, status = Open3.capture3(command)
+  return true if status.success?
+
+  $stderr.print(stdout)
+  $stderr.print(stderr)
+  COMMAND_FAILURES << "Command failed with status (#{status.exitstatus}): [#{command}]"
+  false
+end
+
+def raise_on_command_failures
+  return if COMMAND_FAILURES.empty?
+
+  raise COMMAND_FAILURES.join("\n")
+end
 
 # ------------------------------------------------------------------------- }}}
 # {{{ Distribution directory.
@@ -50,7 +75,8 @@ task default: :deploy
 # {{{ Task: deploy
 
 desc "Build and deploy documents to #{DISTDIR} directory."
-task deploy: %i[remove_distdir texx copy_files clobber] do
+task deploy: %i[remove_distdir compile_pdfs copy_files clobber] do
+  raise_on_command_failures
   puts ''
   puts "Distribution to #{DISTDIR} has completed."
 end
@@ -74,6 +100,11 @@ task :copy_files do
   FileUtils.mkdir_p DISTDIR
   PDF_FILES.each do |source|
     destination = File.join(DISTDIR, source)
+    unless File.exist?(source)
+      COMMAND_FAILURES << "ERROR: #{source} was not copied."
+      next
+    end
+
     FileUtils.mkdir_p File.dirname(destination)
     cp source, destination, verbose: true
   end
@@ -90,24 +121,33 @@ end
 # ------------------------------------------------------------------------- }}}
 # {{{ Task: texx
 
+# No description, so `rake -T` hides this. deploy publishes after the
+# pass. texx raises once that pass is finished.
+task compile_pdfs: PDF_FILES
+
 desc 'Compile TeX to PDF.'
-task texx: PDF_FILES
+task texx: :compile_pdfs do
+  raise_on_command_failures
+end
 
 rule '.pdf' => '.texx' do |t|
   puts "Compiling #{t.name}."
-  sh %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{t.source}")
+  run_command %(latexmk -pdf -synctex=1 -verbose -file-line-error -cd "#{t.source}")
 end
 
 # ------------------------------------------------------------------------- }}}
 # {{{ Task: docx
 
 desc 'Compile TeX to DOCX.'
-task docx: SRC_FILES.ext('.docx')
+task docx: SRC_FILES.ext('.docx') do
+  raise_on_command_failures
+end
 
 rule '.docx' => '.texx' do |t|
   puts "Compiling #{t.name}."
-  sh %(htlatex "#{t.source}")
-  sh %(pandoc "#{t.source.ext('.html')}" -o "#{t.name}")
+  next unless run_command %(htlatex "#{t.source}")
+
+  run_command %(pandoc "#{t.source.ext('.html')}" -o "#{t.name}")
 end
 
 # ------------------------------------------------------------------------- }}}
