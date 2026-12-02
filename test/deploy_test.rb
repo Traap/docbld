@@ -20,6 +20,7 @@ class DeployTest < Minitest::Test
     FileUtils.mkdir_p @bin
     write_executable 'latexmk', <<~SH
       #!/bin/sh
+      echo "LATEX TRANSCRIPT"
       printf '%s\\n' "$*" >> "$DOCBLD_LATEXMK_LOG"
       src=
       for arg in "$@"; do
@@ -47,6 +48,7 @@ class DeployTest < Minitest::Test
 
     assert status.success?, stdout
     assert_equal ['-pdf -synctex=1 -verbose -file-line-error -cd my docs/note.texx'], latexmk_calls
+    refute_match(/LATEX TRANSCRIPT/, stdout)
     refute File.exist?(File.join(@dir, 'my docs/note.pdf'))
     assert File.exist?(File.join(@dir, '_build/my docs/note.pdf'))
     refute File.exist?(File.join(@dir, '_build/note.pdf'))
@@ -84,6 +86,7 @@ class DeployTest < Minitest::Test
     write_texx 'note.texx'
     write_executable 'latexmk', <<~'SH'
       #!/bin/sh
+      echo "LATEX TRANSCRIPT"
       echo "latexmk failed" >&2
       exit 1
     SH
@@ -91,9 +94,77 @@ class DeployTest < Minitest::Test
     stdout, status = rake('deploy')
 
     refute status.success?, stdout
+    assert_match(/LATEX TRANSCRIPT/, stdout)
     assert_match(/latexmk failed/, stdout)
     refute_match(/Distribution to _build has completed\./, stdout)
     assert_empty Dir.glob(File.join(@dir, '_build', '**', '*.pdf'))
+  end
+
+  def test_deploy_builds_every_document_when_one_latexmk_fails
+    write_texx 'a/bad.texx'
+    write_texx 'b/good.texx'
+    write_executable 'latexmk', <<~'SH'
+      #!/bin/sh
+      printf '%s\n' "$*" >> "$DOCBLD_LATEXMK_LOG"
+      src=
+      for arg in "$@"; do
+        case "$arg" in
+          *.texx) src=$arg ;;
+        esac
+      done
+      case "$src" in
+        *bad.texx)
+          echo "BAD TRANSCRIPT"
+          echo "latexmk failed" >&2
+          exit 1
+          ;;
+      esac
+      echo "GOOD TRANSCRIPT"
+      printf '%PDF-1.4\n' > "${src%.texx}.pdf"
+      exit 0
+    SH
+
+    stdout, status = rake('deploy')
+
+    refute status.success?, stdout
+    assert_equal 2, latexmk_calls.size
+    assert_match(/BAD TRANSCRIPT/, stdout)
+    assert_match(/latexmk failed/, stdout)
+    refute_match(/GOOD TRANSCRIPT/, stdout)
+    refute_match(/Distribution to _build has completed\./, stdout)
+    assert File.exist?(File.join(@dir, '_build/b/good.pdf'))
+    refute File.exist?(File.join(@dir, '_build/a/bad.pdf'))
+    refute File.exist?(File.join(@dir, 'b/good.pdf'))
+  end
+
+  def test_texx_builds_every_document_when_one_latexmk_fails
+    write_texx 'a/bad.texx'
+    write_texx 'b/good.texx'
+    write_executable 'latexmk', <<~'SH'
+      #!/bin/sh
+      printf '%s\n' "$*" >> "$DOCBLD_LATEXMK_LOG"
+      src=
+      for arg in "$@"; do
+        case "$arg" in
+          *.texx) src=$arg ;;
+        esac
+      done
+      case "$src" in
+        *bad.texx)
+          echo "latexmk failed" >&2
+          exit 1
+          ;;
+      esac
+      printf '%PDF-1.4\n' > "${src%.texx}.pdf"
+      exit 0
+    SH
+
+    stdout, status = rake('texx')
+
+    refute status.success?, stdout
+    assert_equal 2, latexmk_calls.size
+    assert File.exist?(File.join(@dir, 'b/good.pdf'))
+    refute File.exist?(File.join(@dir, 'a/bad.pdf'))
   end
 
   def test_docx_compiles_through_htlatex_and_pandoc
@@ -116,6 +187,50 @@ class DeployTest < Minitest::Test
     refute status.success?, stdout
     assert_match(/pandoc failed/, stdout)
     refute File.exist?(File.join(@dir, 'note.docx'))
+  end
+
+  def test_docx_builds_every_document_when_one_pandoc_fails
+    write_texx 'a/bad.texx'
+    write_texx 'b/good.texx'
+    write_executable 'htlatex', <<~'SH'
+      #!/bin/sh
+      src=
+      for arg in "$@"; do
+        case "$arg" in
+          *.texx) src=$arg ;;
+        esac
+      done
+      printf '<p>x</p>\n' > "${src%.texx}.html"
+      exit 0
+    SH
+    write_executable 'pandoc', <<~'SH'
+      #!/bin/sh
+      out=
+      prev=
+      for arg in "$@"; do
+        if [ "$prev" = "-o" ]; then
+          out=$arg
+        fi
+        prev=$arg
+      done
+      case "$out" in
+        *bad.docx)
+          echo "pandoc failed" >&2
+          exit 1
+          ;;
+      esac
+      printf 'docx\n' > "$out"
+      exit 0
+    SH
+
+    stdout, status = rake('docx')
+
+    refute status.success?, stdout
+    assert_match(/pandoc failed/, stdout)
+    assert File.exist?(File.join(@dir, 'a/bad.html'))
+    assert File.exist?(File.join(@dir, 'b/good.html'))
+    assert File.exist?(File.join(@dir, 'b/good.docx'))
+    refute File.exist?(File.join(@dir, 'a/bad.docx'))
   end
 
   def test_real_latexmk_compiles_a_document
